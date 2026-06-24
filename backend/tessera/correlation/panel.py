@@ -62,7 +62,12 @@ class DailyPanel:
     def is_weekend(self) -> pd.Series:
         return self.df["is_weekend"]
 
+    def has_metric(self, metric_id: str) -> bool:
+        return _zcol(metric_id) in self.df.columns
+
     def history_days(self, metric_id: str) -> int:
+        if not self.has_metric(metric_id):
+            return 0
         return int(self.df[_zcol(metric_id)].notna().sum())
 
 

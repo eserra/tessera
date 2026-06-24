@@ -42,7 +42,7 @@ GET /effects  ->  "You need more Tatiana, less Tressia."
 |---|---|
 | [`backend/`](backend/README.md) | FastAPI service: connectors, ingest, correlation engine, API |
 | [`docs/correlation-methodology.md`](docs/correlation-methodology.md) | The statistical design (baselines, lag, shrinkage, traps) |
-| [`ios/`](ios/README.md) | Thin HealthKit + on-device face-clustering client (contract; built later) |
+| [`ios/`](ios/README.md) | SwiftUI HealthKit + on-device face-clustering client (sources; needs Xcode to build) |
 | `docker-compose.yml` | Postgres + backend for a local single-user run |
 
 ## Honesty by design
@@ -57,5 +57,12 @@ can.
 ## Status
 
 Foundation complete and tested (`cd backend && pytest`). Decisions locked: Python
-backend, cloud single-user, interpretable stats first (extensible to OLS/causal),
-people via calendar attendees + on-device face recognition.
+backend, cloud single-user encrypted store, interpretable stats first (extensible to
+OLS/causal), people via calendar attendees + on-device face recognition.
+
+**Built:** all three connectors end-to-end (Oura + Whoop pull/webhook live; HealthKit +
+face presence via the iOS app), correlation engine, effects API, iOS app sources.
+
+**Not yet built (next phases):** a polished consumer **frontend** (the iOS app today is
+a minimal sync/permission shell, not the full UX); storage hardening (per-user auth,
+encryption-at-rest, Timescale); and the recommendation/actionability layer.

@@ -28,15 +28,23 @@ def pull_connectors() -> list[PullConnector]:
     ]
 
 
-def run_nightly_pull(session: Session, lookback_days: int = 7) -> dict[str, dict]:
-    """Pull a trailing window (re-pulling recent days is safe; ingest dedupes)."""
+def _run(session: Session, connectors: list[PullConnector], lookback_days: int) -> dict[str, dict]:
     end = dt.date.today()
     start = end - dt.timedelta(days=lookback_days)
     report: dict[str, dict] = {}
-    for conn in pull_connectors():
+    for conn in connectors:
         try:
-            batch = conn.fetch(start, end)
-            report[conn.name] = ingest_batch(session, batch)
+            report[conn.name] = ingest_batch(session, conn.fetch(start, end))
         except Exception as exc:  # one bad connector shouldn't sink the rest
             report[conn.name] = {"error": str(exc)}
     return report
+
+
+def run_nightly_pull(session: Session, lookback_days: int = 7) -> dict[str, dict]:
+    """Pull a trailing window from all connectors (re-pulling is safe; ingest dedupes)."""
+    return _run(session, pull_connectors(), lookback_days)
+
+
+def run_whoop_pull(session: Session, lookback_days: int = 2) -> dict[str, dict]:
+    """Targeted Whoop pull, used by the webhook when fresh data is signalled."""
+    return _run(session, [WhoopConnector(get_settings().whoop_access_token)], lookback_days)

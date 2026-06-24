@@ -25,8 +25,8 @@ def rank_entities(
     estimator = estimator or MeanDiffEstimator(cfg)
     names = entity_names or {}
 
-    if panel.history_days(metric_id) < cfg.min_history_days:
-        return []  # not enough baseline history to say anything honest yet
+    if not panel.has_metric(metric_id) or panel.history_days(metric_id) < cfg.min_history_days:
+        return []  # unknown metric, or not enough baseline history to say anything honest yet
 
     results = [estimator.estimate(panel, eid, metric_id) for eid in panel.entity_ids]
 

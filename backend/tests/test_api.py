@@ -16,6 +16,18 @@ def test_health():
         assert client.get("/health").json()["status"] == "ok"
 
 
+def test_effects_on_empty_db_is_graceful():
+    """Cold start: no data yet must return 200 with a 'not enough data' summary, not 500."""
+    from tessera.main import app
+
+    with TestClient(app) as client:
+        r = client.get("/effects?metric=hrv_rmssd")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["results"] == []
+        assert "enough data" in body["summary"].lower()
+
+
 def test_effects_summary_recommends_more_and_less(session):
     seed(session)
     panel, names = load_panel(session)

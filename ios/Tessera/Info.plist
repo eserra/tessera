@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Usage strings are REQUIRED or the app crashes on first access. -->
+    <key>NSHealthShareUsageDescription</key>
+    <string>Tessera reads your heart-rate variability, resting heart rate, and sleep to correlate them with your daily life.</string>
+    <key>NSHealthUpdateUsageDescription</key>
+    <string>Tessera does not write to Health; this is required by the SDK.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Tessera clusters faces entirely on your device to learn who you spend time with. Photos and face data never leave your phone.</string>
+
+    <!-- Allow background HealthKit delivery if you add HKObserverQuery later. -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>processing</string>
+    </array>
+</dict>
+</plist>

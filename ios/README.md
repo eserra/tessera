@@ -1,46 +1,53 @@
-# Tessera iOS client (stub — later phase)
+# Tessera iOS client
 
-Apple HealthKit has **no cloud API**: health data lives on-device and only a native
-app can read it. So even in this framework phase a thin iOS client is mandatory. It is
-intentionally **not built yet** — the backend connectors, correlation engine, and
-framework come first (see the repo root plan). This document is the contract the iOS
-app must satisfy so the backend is ready for it today.
+A SwiftUI app that feeds the backend the two things only an on-device app can get:
+**HealthKit metrics** (Apple Health has no cloud API) and **on-device face presence**
+(Apple's "People" album is not exposed via any public API, so we generate our own
+faceprints with Vision).
 
-## Responsibilities
+> **Build status:** the Swift sources here are complete and target the iOS 16+ SDK, but
+> they require **Xcode** to compile into an app (this repo was built in a Linux CI
+> environment with no Xcode/iOS toolchain, so they are delivered as source, not a built
+> `.app`). Drop them into an Xcode iOS App target — see *Setup* below.
 
-1. **HealthKit ingestion.** Read HRV (SDNN), resting HR (and later sleep stages) via
-   `HKHealthStore`, batch them, and POST to the backend.
-2. **On-device face clustering (privacy-critical).** Cluster faces in the photo library
-   **entirely on-device** using the Vision framework (`VNGenerateFaceprintRequest` +
-   local clustering). **Never upload photos or face templates.** Emit only opaque
-   presence events. The user names/merges clusters in-app; names map to calendar people
-   server-side via the `entity_alias` / `merged_into` machinery.
+## What it does
 
-## Backend endpoints (already implemented)
+| File | Responsibility |
+|---|---|
+| `Tessera/HealthKitReader.swift` | Reads HRV (SDNN), resting HR (+ sleep auth) and POSTs to `/ingest/healthkit` |
+| `Tessera/FacePresenceScanner.swift` | PhotoKit + Vision **on-device** face clustering → `/ingest/people` (never uploads photos/templates) |
+| `Tessera/APIClient.swift` | Auth'd JSON push (`X-Device-Token`); payloads mirror the backend connector contracts |
+| `Tessera/SyncCoordinator.swift` | Authorization + a full sync pass; tracks last-sync watermark |
+| `Tessera/ContentView.swift` / `TesseraApp.swift` | Minimal UI: authorize + "Sync now" |
+| `Tessera/Config.swift` | Backend URL, device token, clustering threshold |
+| `Tessera/Info.plist` | Required Health/Photos usage strings + background mode |
 
-Both require header `X-Device-Token: <TESSERA_DEVICE_TOKEN>`.
+## Privacy model
 
-### `POST /ingest/healthkit`
-```json
-{ "samples": [
-  { "type": "HKQuantityTypeIdentifierHeartRateVariabilitySDNN",
-    "value": 42.0, "start": "2025-01-10T23:30:00Z", "end": "2025-01-10T23:35:00Z", "unit": "ms" },
-  { "type": "HKQuantityTypeIdentifierRestingHeartRate",
-    "value": 52.0, "start": "2025-01-10T07:00:00Z" }
-] }
-```
-Mapped types: `...HeartRateVariabilitySDNN → hrv_sdnn`, `...RestingHeartRate → resting_hr`
-(extend `tessera/connectors/healthkit.py:TYPE_MAP`).
+Face **clustering runs entirely on-device** (`VNGenerateFaceprintRequest` +
+`computeDistance`). iCloud network access is disabled in the image requests. Only opaque
+`{cluster_id, timestamp, confidence}` events leave the phone; the user later names a
+cluster and the backend links it to calendar-derived people via `entity_alias` /
+`merged_into`.
 
-### `POST /ingest/people`
-```json
-{ "events": [
-  { "cluster_id": "cluster_42", "timestamp": "2025-01-10T15:00:00Z",
-    "confidence": 0.91, "label": "Tatiana" }
-] }
-```
+## Setup (Xcode)
 
-## Suggested build order (when this phase starts)
-1. HealthKit read + push (validate real HRV rows land via `/effects`).
-2. Background delivery / `HKObserverQuery` for incremental sync.
-3. On-device face clustering → presence events (heaviest; do last).
+1. Create a new **iOS App** (SwiftUI lifecycle), then add the files under `Tessera/` to
+   the target (or point the target at this folder).
+2. Capabilities → add **HealthKit**.
+3. Merge `Info.plist` keys into your target's Info settings (usage strings are mandatory).
+4. Set `Config.backendBaseURL` to your machine's LAN IP (not `localhost`) when running on
+   a physical device, and match `Config.deviceToken` to `TESSERA_DEVICE_TOKEN`.
+5. Run on a **real device** (HealthKit/Photos are limited in the simulator), tap
+   *Authorize*, then *Sync now*. Watch rows land via the backend's `GET /effects`.
+
+## Backend endpoints consumed
+
+Both require header `X-Device-Token: <TESSERA_DEVICE_TOKEN>`:
+- `POST /ingest/healthkit` — `{ "samples": [{ "type", "value", "start", "end", "unit" }] }`
+- `POST /ingest/people` — `{ "events": [{ "cluster_id", "timestamp", "confidence", "label" }] }`
+
+## Next steps
+1. `HKObserverQuery` + background delivery for incremental, automatic sync.
+2. Persist cluster exemplars across launches (archive `VNFaceObservation`, `NSSecureCoding`).
+3. In-app UI to name/merge clusters and confirm people.
