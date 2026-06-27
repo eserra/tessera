@@ -40,6 +40,7 @@ def _row(r: EntityEffect, names: dict[str, str]) -> dict:
         "status": r.status,
         "effect_sigma": round(r.effect, 3),
         "effect_raw_sigma": round(r.effect_raw, 3),
+        "se_sigma": round(r.se, 3),
         "direction": r.direction,
         "n_exposed": r.n_exp,
         "n_effective": round(r.n_eff, 2),

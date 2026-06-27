@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from tessera.api import effects, ingest
+from tessera.api import effects, forecast, ingest
 from tessera.db.session import init_db
 
 
@@ -28,6 +28,7 @@ app = FastAPI(
 )
 
 app.include_router(effects.router)
+app.include_router(forecast.router)
 app.include_router(ingest.router)
 
 

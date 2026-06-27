@@ -18,6 +18,16 @@ python -m tessera.seed_demo
 # Run the API:
 uvicorn tessera.main:app --reload
 # GET http://localhost:8000/effects?metric=hrv_rmssd  ->  "You need more Tatiana, less Tressia."
+
+# Plan a week and get an honest, uncertainty-aware forecast (entities by id or name):
+curl -s localhost:8000/forecast -H 'content-type: application/json' -d '{
+  "metric": "hrv_rmssd",
+  "plan": [
+    {"date": "2025-07-21", "entities": ["Tatiana"]},
+    {"date": "2025-07-25", "entities": ["Tatiana", "Tressia"]}
+  ]
+}'
+# -> predicted_total_lift_sigma + ci95_sigma + per-day trajectory + caveats
 ```
 
 ## With Postgres
@@ -35,7 +45,9 @@ cd backend && python -m pytest
   planted effects, flags the weekend confound, gates low-N and short history).
 - `tests/test_connectors.py` — Oura/Whoop/Calendar/HealthKit/people normalization.
 - `tests/test_ingest.py` — DB persistence, entity resolution, panel build.
-- `tests/test_api.py` — `/effects` end-to-end.
+- `tests/test_forecast.py` — the actionability layer: notable-only levers, lag shift,
+  uncertainty propagation, "indistinguishable from zero" honesty.
+- `tests/test_api.py` — `/effects` and `/forecast` end-to-end.
 
 ## Layout
 
@@ -43,8 +55,8 @@ cd backend && python -m pytest
 tessera/
   connectors/   pull (oura, whoop, calendar) + push (healthkit, people) -> normalized records
   ingest/       normalize (persist), scheduler (nightly pull), panel_builder (DB -> DailyPanel)
-  correlation/  baseline, panel, effects (estimator), rank, config, synth   <- the framework
-  api/          effects + ingest endpoints
+  correlation/  baseline, panel, effects (estimator), rank, forecast, config, synth  <- the framework
+  api/          effects + forecast + ingest endpoints
   db/           SQLAlchemy models + session
 ```
 

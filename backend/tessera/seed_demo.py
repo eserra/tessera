@@ -12,6 +12,7 @@ import datetime as dt
 
 from tessera.connectors.base import NormalizedBatch, NormalizedEvent, NormalizedMetric
 from tessera.correlation.config import PRIMARY_METRIC
+from tessera.correlation.forecast import PlannedDay, forecast_plan
 from tessera.correlation.rank import rank_entities
 from tessera.correlation.synth import generate_synthetic
 from tessera.db.session import SessionLocal, init_db
@@ -52,6 +53,29 @@ def main() -> None:
                   f"{r.effect:+.2f}sigma  n={r.n_exp:2d}  {r.confidence:6s} {tag:11s} p={r.p:.3f}")
             for c in r.caveats:
                 print(f"      caveat: {c}")
+
+        _print_forecast(results, names)
+
+
+def _print_forecast(results, names) -> None:
+    """Show the prescriptive layer: plan a week, get an honest predicted trajectory."""
+    # Plan three Tatiana days (the good lever) and one Tressia day (the bad one).
+    # Real entity_ids are UUIDs, so resolve the friendly names the API exposes.
+    eid = {name: i for i, name in names.items()}
+    monday = dt.date(2025, 7, 21)
+    plan = [
+        PlannedDay(monday + dt.timedelta(days=0), [eid["Tatiana"]]),
+        PlannedDay(monday + dt.timedelta(days=2), [eid["Tatiana"]]),
+        PlannedDay(monday + dt.timedelta(days=4), [eid["Tatiana"], eid["Tressia"]]),
+    ]
+    fc = forecast_plan(results, plan, PRIMARY_METRIC, names=names)
+    print(f"\n=== Forecast: a planned week on {PRIMARY_METRIC} ===")
+    print(f"  POST /forecast  ->  {fc.summary}")
+    for d in fc.daily:
+        who = ", ".join(f"{names.get(e, e)} {c:+.2f}" for e, c in d.contributors)
+        print(f"    {d.outcome_day}  {d.predicted_lift:+.2f}sigma  ({who})")
+    for c in fc.caveats:
+        print(f"      caveat: {c}")
 
 
 if __name__ == "__main__":

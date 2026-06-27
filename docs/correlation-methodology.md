@@ -74,6 +74,34 @@ Then:
 | FDR | BH q = 0.10 (primary metric) |
 | Confidence bands (n_exp) | low 5–9 / med 10–19 / high ≥20 |
 
+## From diagnosis to action: the forecast (`correlation/forecast.py`)
+
+The ranker is *diagnostic* ("who moves my HRV?"). The forecast is the *prescriptive*
+counterpart ("if next week looks like **this**, what happens — and how sure can I
+honestly be?"). It reuses the **exact same `EntityEffect` objects** — no new
+estimation, no lag-fishing — and stays inside the same not-lying budget:
+
+* **Levers, not noise.** Only effects that passed FDR (`notable`) are used by default.
+  Insufficient-data and merely-exploratory entities are *listed as ignored*, never
+  silently folded in. `include_exploratory=True` opts them in but stamps a speculative
+  caveat on the result.
+* **Lag-aware trajectory.** An exposure on day *D* is placed on the outcome of day
+  *D + lag* (`LAG_TABLE`), so the predicted series is the plan shifted forward, not
+  the plan itself.
+* **Propagated uncertainty.** Each effect now carries a standard error (Welch SE on the
+  autocorrelation-**deflated** effective N, scaled by the same shrinkage factor as the
+  effect). A plan's 95% interval is built by summing variance across distinct entities
+  (independent) while letting a single entity's uncertainty scale with the number of
+  days it is reused (fully correlated). If the interval crosses zero, the summary
+  **says so** instead of quoting a point gain.
+* **Honest assumptions, surfaced.** Additivity and effect-stability caveats are always
+  attached; co-exposure collinearity already flagged by the ranker is propagated so a
+  plan never claims to separate the inseparable.
+
+This is intentionally a thin, transparent layer — a planner you can audit, not a black
+box. The natural v2 (joint OLS effects → correlated covariance → proper joint interval)
+drops in behind the same `Forecast` shape.
+
 ## Extensibility
 
 One clean boundary: the **`EffectEstimator`** interface over a tidy **`DailyPanel`**.

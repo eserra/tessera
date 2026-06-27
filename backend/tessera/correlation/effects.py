@@ -37,7 +37,7 @@ class MeanDiffEstimator(EffectEstimator):
         if n_exp < cfg.min_exposed or n_unexp < cfg.min_unexposed:
             return EntityEffect(
                 entity_id=entity_id, metric_id=metric_id, estimator_version=self.version,
-                effect=0.0, effect_raw=0.0, direction=0, n_exp=n_exp, n_unexp=n_unexp,
+                effect=0.0, effect_raw=0.0, se=0.0, direction=0, n_exp=n_exp, n_unexp=n_unexp,
                 n_eff=0.0, p=None, confidence="low", status="insufficient_data",
                 caveats=[f"Not enough shared days yet (need {cfg.min_exposed}, have {n_exp})."],
             )
@@ -46,12 +46,18 @@ class MeanDiffEstimator(EffectEstimator):
         exp_idx = exposed_mask[valid].to_numpy()
         effect_raw = _mean_diff(out, exp_idx)
 
-        # Autocorrelation-deflated effective N.
+        # Autocorrelation-deflated effective N (both arms — serial correlation inflates
+        # the apparent sample size of each group, so the SE must use the deflated counts).
         rho = _lag1_autocorr(aligned[valid])
-        n_eff = float(np.clip(n_exp * (1.0 - rho) / (1.0 + rho), 1.0, n_exp))
+        deflate = (1.0 - rho) / (1.0 + rho)
+        n_eff = float(np.clip(n_exp * deflate, 1.0, n_exp))
+        n_eff_unexp = float(np.clip(n_unexp * deflate, 1.0, n_unexp))
 
-        # Bayesian shrinkage toward zero effect.
-        effect_s = effect_raw * n_eff / (n_eff + cfg.shrinkage_k)
+        # Bayesian shrinkage toward zero effect. The shrinkage factor scales the
+        # estimator linearly, so the SE is scaled by the same factor.
+        shrink = n_eff / (n_eff + cfg.shrinkage_k)
+        effect_s = effect_raw * shrink
+        se_s = _mean_diff_se(out, exp_idx, n_eff, n_eff_unexp) * shrink
 
         # Block-circular permutation null (preserves serial structure of labels).
         p = _block_permutation_p(out, exp_idx, effect_raw, cfg.block_length, cfg.n_permutations)
@@ -66,7 +72,7 @@ class MeanDiffEstimator(EffectEstimator):
 
         return EntityEffect(
             entity_id=entity_id, metric_id=metric_id, estimator_version=self.version,
-            effect=float(effect_s), effect_raw=float(effect_raw),
+            effect=float(effect_s), effect_raw=float(effect_raw), se=float(se_s),
             direction=int(np.sign(effect_s)), n_exp=n_exp, n_unexp=n_unexp,
             n_eff=n_eff, p=float(p), confidence=_confidence(n_exp, cfg), caveats=caveats,
         )
@@ -81,6 +87,22 @@ def _mean_diff(out: np.ndarray, exposed: np.ndarray) -> float:
     if a.size == 0 or b.size == 0:
         return 0.0
     return float(a.mean() - b.mean())
+
+
+def _mean_diff_se(out: np.ndarray, exposed: np.ndarray, n_eff_exp: float, n_eff_unexp: float) -> float:
+    """SE of the exposed-minus-unexposed mean difference, on effective (deflated) N.
+
+    Welch-style pooled standard error using each arm's variance but the
+    autocorrelation-deflated sample sizes — so serially correlated days don't
+    fake a tight confidence interval.
+    """
+    a = out[exposed]
+    b = out[~exposed]
+    if a.size < 2 or b.size < 2:
+        return 0.0
+    va = float(np.var(a, ddof=1))
+    vb = float(np.var(b, ddof=1))
+    return float(np.sqrt(va / max(n_eff_exp, 1.0) + vb / max(n_eff_unexp, 1.0)))
 
 
 def _lag1_autocorr(series: pd.Series) -> float:

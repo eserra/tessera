@@ -16,7 +16,17 @@ $ python -m tessera.seed_demo
   ? Marco     insufficient_data
 
 GET /effects  ->  "You need more Tatiana, less Tressia."
+
+=== Forecast: a planned week on hrv_rmssd ===
+POST /forecast  ->  This plan predicts a net gain of +2.10sigma (95% CI [+0.89, +3.32]).
+                    Biggest levers: more Tatiana (+1.00sigma/day), less Tressia (-0.91sigma/day).
 ```
+
+The `/effects` answer is *diagnostic*; `/forecast` is the *prescriptive* counterpart —
+give it a candidate week (who/where you plan to be exposed to, which days) and it
+returns an honest predicted metric trajectory with a 95% interval. It plans only with
+statistically-notable levers, respects each metric's lag, propagates each effect's
+uncertainty, and refuses to quote a point gain when the interval crosses zero.
 
 ## Architecture
 
@@ -63,6 +73,11 @@ OLS/causal), people via calendar attendees + on-device face recognition.
 **Built:** all three connectors end-to-end (Oura + Whoop pull/webhook live; HealthKit +
 face presence via the iOS app), correlation engine, effects API, iOS app sources.
 
+**Built:** the first slice of the **recommendation/actionability layer** — `/forecast`
+turns the diagnostic effects into an honest what-if week planner (uncertainty-aware,
+lag-aware, notable-levers-only). See `docs/correlation-methodology.md`.
+
 **Not yet built (next phases):** a polished consumer **frontend** (the iOS app today is
 a minimal sync/permission shell, not the full UX); storage hardening (per-user auth,
-encryption-at-rest, Timescale); and the recommendation/actionability layer.
+encryption-at-rest, Timescale); and a richer actionability layer (joint-effect forecasts,
+calendar-driven plans, goal optimization).

@@ -24,6 +24,7 @@ class EntityEffect:
     estimator_version: str
     effect: float  # shrunken, personal-sigma units (+ = a better day)
     effect_raw: float
+    se: float  # standard error of the shrunken effect (personal-sigma units)
     direction: int  # sign of the shrunken effect
     n_exp: int
     n_unexp: int

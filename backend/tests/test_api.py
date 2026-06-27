@@ -35,3 +35,28 @@ def test_effects_summary_recommends_more_and_less(session):
     notable = {names[r.entity_id]: r.direction for r in results if r.ranked and r.notable}
     # Tatiana (planted +) should surface as a "more"; the engine should produce a summary.
     assert notable.get("Tatiana", 0) > 0
+
+
+def test_forecast_endpoint_plans_a_week_by_name(session):
+    """POST /forecast with a plan referenced by display name returns an honest gain.
+
+    Calls the endpoint function directly with the in-memory session (TestClient
+    runs handlers on a worker thread where the :memory: DB is invisible).
+    """
+    from tessera.api.forecast import ForecastRequest, PlanDayIn, post_forecast
+
+    seed(session)
+    req = ForecastRequest(
+        metric="hrv_rmssd",
+        plan=[
+            PlanDayIn(date="2025-07-21", entities=["Tatiana"]),  # by display name
+            PlanDayIn(date="2025-07-23", entities=["Tatiana"]),
+        ],
+    )
+    body = post_forecast(req, session=session)
+
+    assert body["predicted_total_lift_sigma"] > 0
+    assert body["distinguishable_from_zero"] is True
+    assert len(body["trajectory"]) == 2
+    assert any(e["entity"] == "Tatiana" for e in body["used"])
+    assert body["caveats"]  # the honesty layer always attaches its assumptions
